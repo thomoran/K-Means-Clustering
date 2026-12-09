@@ -1,0 +1,181 @@
+---
+title: "Portfolio Project: K-means Clustering"
+author: "Thomas Moran"
+date: "2025-06-04"
+output:
+  word_document: default
+  html_document:
+    df_print: paged
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+#importing necessary libraries
+library(dplyr)
+library(tidyverse)
+
+#loading data
+bathsoap <- mlba::BathSoapHousehold
+
+#checking for NA values
+sum(is.na(bathsoap))
+```
+
+```{r}
+#imputing missing values where sex, household, and education are zero. changing zeros to female as that is median/mean
+#changing zeros in household to 4 as that is the mean/median. changing EDU to 5 as this is the majority
+bathsoap$SEX <- replace(bathsoap$SEX, bathsoap$SEX == 0, 2)
+bathsoap$HS <- replace(bathsoap$HS, bathsoap$HS == 0, 4)
+bathsoap$EDU <- replace(bathsoap$EDU, bathsoap$EDU == 0, 5)
+bathsoap$CS <- replace(bathsoap$CS, bathsoap$CS == 0, 1)     #changing zeroes in CS to 1 as this is the mean
+
+#using member id column as row names and dropping member id column
+row.names(bathsoap)<-bathsoap[,1]
+bathsoap <- bathsoap[,-1]
+```
+
+```{r}
+#creating data frames for purchase behavior, basis for purchase, and both 
+#normalizing data in same line as creation
+
+soap.behavior <- sapply(bathsoap[,c(1:18,22:30)],scale) #purchase behavior
+
+soap.basis <- sapply(bathsoap[,c(1:10,19:21,31:45)],scale)    #purchase basis
+
+soap.both <- sapply(bathsoap[,c(1:45)],scale)           #both combined
+```
+
+```{r}
+library(recommenderlab)
+library(ggplot2)
+
+#determining optimal number of clusters utilizing a for loop and kmeans function.
+#the loop iterates over the data and computes the average within-cluster sum of squared distances. essentially another way to create an elbow plot
+set.seed(1)
+num.clusters1 <- matrix(nrow=20,ncol=1)
+for (i in 1:20) num.clusters1[i] <- mean(kmeans(soap.behavior,centers=i)$withinss)
+plot(1:20, num.clusters1, type="b", xlab="Number of clusters k", ylab="Average within-cluster squared distance")
+
+num.clusters2 <- matrix(nrow=20,ncol=1)
+for (i in 1:20) num.clusters2[i] <- mean(kmeans(soap.basis,centers=i)$withinss)
+plot(1:20, num.clusters2, type="b", xlab="Number of clusters k", ylab="Average within-cluster squared distance")
+
+num.clusters3 <- matrix(nrow=20,ncol=1)
+for (i in 1:20) num.clusters3[i] <- mean(kmeans(soap.both,centers=i)$withinss)
+plot(1:20, num.clusters3, type="b", xlab="Number of clusters k", ylab="Average within-cluster squared distance")
+
+```
+#Because the company is ideally looking for 2-5 marketing promotions at a time, we will choose 5 clusters as this is approximately the elbow of the plot on all three. 
+```{r}
+#performing kmeans on purchase behavior using 5 clusters
+set.seed(1)
+km1 <- kmeans(soap.behavior,5)
+km1$centers
+km1$size
+km1$withinss
+```
+```{r}
+#performing kmeans on purchase basis using 5 clusters
+set.seed(1)
+km2 <- kmeans(soap.basis,5)
+km2$centers
+km2$size
+km2$withinss
+```
+
+```{r}
+#performing kmeans on purchase behavior and basis using 5 clusters
+set.seed(1)
+km3 <- kmeans(soap.both,5)
+km3$centers
+km3$size
+km3$withinss
+```
+```{r} 
+library(GGally)
+#creating profile plot of centroids for each segment
+#purchase behavior plot
+centroids1 <- data.frame(km1$centers)
+centroids1['Cluster'] = paste('Cluster', seq(1,5))
+
+ggparcoord(centroids1, columns=1:27, groupColumn='Cluster', showPoints=TRUE) +
+  scale_color_viridis_d() + labs(x='Variable', y='Value')
+```
+```{r}
+#purchase basis plot
+centroids2 <- data.frame(km2$centers)
+centroids2['Cluster'] = paste('Cluster', seq(1,5))
+
+ggparcoord(centroids2, columns=1:28, groupColumn='Cluster', showPoints=TRUE) +
+  scale_color_viridis_d() + labs(x='Variable', y='Value')
+```
+
+```{r}
+#both segments plot
+centroids3 <- data.frame(km3$centers)
+centroids3['Cluster'] = paste('Cluster', seq(1,5))
+
+ggparcoord(centroids3, columns=1:45, groupColumn='Cluster', showPoints=TRUE) +
+  scale_color_viridis_d() + labs(x='Variable', y='Value')
+
+```
+```{r}
+dist(km1$centers)
+dist(km2$centers)
+dist(km3$centers)
+```
+
+#2. Select what you think is the best segmentation and comment on the characteristics of these clusters. Looking at the distances between different clusters above, the third segment of including both purchase behavior and basis gives the most concrete separated clusters. This segment is the optional segmentation to use. The characteristics of each cluster are as follows:
+
+#Note: Since SEC is described as 1 being high class and 5 being low class, the higher this value is the lower the economic class. 
+
+#Cluster 1: Very low socioeconimc class, mix of both male and females but primarily females, young, low education with more household members that are primarily children. Low affluence index and usually sticks to a very low amount of brands/brand runs. Low total volume, transactions, average price, usually buys on some sort of promo purchasing in price category 3 and proposition category 14. This cluster seems to be majority female with low education and and low income with typically more children. They don't spend a lot but typically buy one brand with low brand runs indicating high brand loyalty. 
+
+#Cluster 2: Lower socioeconomic status, higher food rating indicating more non-vegetarian eating habits. Primarily younger males with low education and little to no children. Not very affluent and typically switches bewtween two to three different brands and doesn't buy on promotions. Typically buys products in price categories 2 and 4. 
+
+#Cluster 3: Higher socioeconomic class being primarily middle-aged males with decent education. They likely live alone and most likely don't have kids. They are more affluent and have a larger variety of brands they purchase and go on lots of different brand runs. They have a high amount of transactions as well as high overall value for each one. They have a higher average price and typically don't buy unless there is some sort of promotion. They buy a lot from price category 1 and proposition category 8.
+
+#Cluster 4: Not as high of a socioeconomic class but still high. Primarily young males with more education than most with low household members as well as a lower amount of children. Somewhat affluent with little brand change and transactions. Overall doesn't seem to make a lot of purchases but buys a decent amount when they do. Typically buys during promotion 6 in price category 2 and proposition category 11. 
+
+#Cluster 5: The highest socioeconomic status of the clusters primarily being younger females with high education. They have a lower amount of people in the household but more children than other clusters. They are not very affluent but are rather loyal when it comes to brands. They have a low number of brands, transactions, and value/volume per transaction. They typically don't buy on promotions and spend in price category 1. This cluster doesn't seem to purchase a lot but when they do they buy the more expensive brand. 
+
+
+#3. Develop a model that classifies the data into these segments. Since this information would most likely be used in targeting direct-mail promotions, it would be useful to select a market segment that would be defined as a success in the classification model. 
+```{r}
+#creating function to predict clusters for the whole data set using the segmentation from km3
+predict_kmeans <- function(bathsoap, km3){
+  distances <- sapply(1:nrow(km3$centers), function(i){     #calculating the distances from the data to each centroid
+    rowSums((bathsoap - km3$centers[i,])^2)
+  })
+  apply(distances,1,which.min)    #assigning to the nearest cluster
+}
+
+new_clusters <- predict_kmeans(bathsoap,km3)
+print(new_clusters)
+
+```
+
+#Discussion: 
+
+
+#Introduction: The goal for this case study is to determine the best market segmentation for an Asian market research agency, CRISA. In the past, CRISA has segmented their markets based on consumer demographics, but they would like to change that to include either purchase behavior, basis of purchase, or both combined. To do so, non-hierarchal k-means clustering was leveraged and analyzed to find the most optimal segmentation of these three options. Doing so will allow CRISA to provide better insights to their clients to create more refined marketing campaigns.  
+
+#Clustering and ‘k’: Clustering is used in all sorts of fields of business, but a popular use for it is market segmentation. This is done to figure out different clusters or ‘personalities’ of consumers to better target them on a group level with promotions, advertisements, reward programs, store locations, store stock, etc. The concept of clustering is to group similar records in the data together. To determine how these records are similar to one another there are different measuring methods that can be used. However, the most popular method is using Euclidean distance. We can extend this line of thinking into measuring distance between clusters as well, which can help us analyze cluster validity and homogeneity. The method used for this case study, k-means clustering, uses the centroid distance measurement for each cluster.  The centroid distance is essentially the average distance of each data point in a cluster to the cluster’s center point. In k-means, the algorithm works by starting with k initial clusters that are chosen by the user, and each record is assigned to the cluster with the closest centroid distance. It then recomputes the centroids of every cluster that lost or gained a records and repeats the process of assigning to a new cluster with a closer centroid. It finally stops when moving records between clusters increases dispersion. Determining the number of clusters used can come from knowledge of the case or data. It is also encouraged to run the algorithm a couple times experimenting with different k values to see if the sum of distances increases or decreases. There are also some graphs that can be plotted that show the ideal number of clusters which will be covered shortly.  
+
+#The study mentions running 2-5 promotional campaigns at a time, so they ideally want 2-5 clusters. I initially experimented with 2, 3, 4, and 5 clusters to analyze the distances between them. Using a k value of 5 seemed to have the most homogenous clusters. A lower value of k led to larger clusters that had exceedingly high distances, meaning a lower cluster amount did not fully capture the distinct groups of consumers as well as it could have. Plotting an elbow plot can also tell us where the average within-cluster squared distance starts to plateau when adding in more clusters. This was leveraged to support the decision to use 5 clusters as the elbow of the plot is at 5 clusters. Adding more clusters only marginally improves the distances and the company mentions 5 promotional campaigns at once is the ideal maximum.  
+
+#Clusters based on purchase behavior: First, k-means clustering was used on a market segmentation consisting of variables relating to purchase behavior and brand loyalty. Using the demographic variables as well, number of brands, brand runs, total volume, number of transactions, total value, average volume per transaction, average transactions per brand run, average price of purchase, and all brand wise purchase variables were utilized. Using 5 clusters we have clusters consisting of sizes 141, 112, 73, 13, and 261 with cluster dispersions of 3155, 2471, 1373, 211, and 5062, respectively. Note that smaller clusters are going to have smaller dispersions as there are fewer records. Looking at a plot of the cluster centroids for each variable, as well as the distances between clusters using the dist() function, the clusters are all relatively close together. Thus, indicating that the clusters are more similar, which is what we ideally do not want. We want the clusters to demonstrate more homogeneity as this gives us more defined clusters that can be targeted more easily through fine-tuned marketing campaigns.  
+
+#Clusters based on basis of purchase: Next, k-means clustering was used with 5 clusters on the same demographic variables as well as variables representing the basis for purchase of consumers. These variables consist of percentage of volume purchased under no promotion, percentage of volume purchased under promotion code 6, percentage of volume purchased under other promotions, price categories 1-4, and proposition categories 5-15. This resulted in clusters of sizes, 296, 55, 46, 73, and 130 with in-cluster dispersion of 5747, 885, 1398, 1094, and 3638, respectively. One thing that stood out to me initially was that the smallest cluster of 46 had a dispersion of 1400 compared to a larger cluster of 55 with a dispersion of 885. The smaller cluster should normally have a smaller dispersion, which tells me that this segmentation might not be effective. Looking at the cluster centroid plot and distances between clusters, they are slightly closer than the segmentation based on purchase behavior. Segmented consumers based on basis of purchase does not seem to adequately capture homogenous clusters.  
+
+#Clusters based on both basis of purchase and purchase behavior: Lastly, k-means was conducted on the two previous segmentations combined. This was essentially all variables in the data set when combined with the demographic variables. The algorithm resulted in clusters of size 71, 239, 181, 18, and 91 with cluster dispersions of 1760, 8147, 5541, 610, and 4825, respectively. The high dispersions are expected with large clusters such as clusters 2 and 3. Cluster 1 has 71 records, but a relatively small dispersion compared to cluster 5 with a size of 91 and a much higher dispersion of 4825. When looking at the cluster centroid plot and distance between clusters centroids, the distances are much higher than the previous two segments indicating they are more separated and homogeneous. This is ideal for cluster analysis as it means the model is doing a respectable job of identifying clear similarities between consumers and clustering them while not being terribly similar to other records in other clusters. Ultimately, I chose to go with this segmentation for CRISA. While the dispersions are higher and some clusters are larger than others, the distances between centroids is more pronounced than the other two segments which all seemed a little similar.  
+
+#Best cluster approach: My approach to choosing the optimal k value was to initially run the k-means algorithm using values of k from 2-5 as the study mentions CRISA would likely support two to five promotional approaches. The results varied but overall using a k value of 2-4 resulted in very high dispersions in clusters. This is to be expected with fewer clusters as the number of records within 2 or 3 clusters is going to be greater than when they are spread out over 5 clusters. To better determine the best k-value, I plotted an elbow plot for each segmentation. This plot shows the number of clusters on the x-axis and the average within-cluster squared distance. The point at the elbow tells us the optimal k value as this is where the distance begins to flatten and adding in more clusters is not going to add that much more value to the analysis. Looking at the elbow plots for each segmentation, 5 appears to be the ideal number of clusters as it is at the elbow, and this is the ideal max CRISA wants to use. Adding a sixth cluster is only going to marginally improve the within-cluster distance at the risk of overfitting the data.  
+
+#“Down-market” scenario: When a down-market scenario happens, the price of the commodity is going to drop. This can happen for several reasons including consumer confidence and sentiment and overall performance of the company. This cluster analysis can be used to help prevent this scenario from happening. With this analysis, CRISA has information on certain demographics’ spending behavior and reasoning. For example, cluster 1 in the optimal market segmentation appears to be mostly single mothers who primarily only buy one brand and are more likely to purchase if there is an ongoing promotion. They can then push more promotions towards that demographic specifically to increase their likelihood of purchasing more of the product. Thus, benefiting the business by lessening costs and driving revenue. Being able to accurately target market segments leads to higher sales and less wasted resources targeting the wrong people leading to a down-market scenario for the company.  
+
+#What’s next?: With this cluster analysis, CRISA can show this information to the client and label each cluster such as single mothers, families with bigger purchasing power, or single educated men who like to buy premium soap products. This allows their clients to create more defined marketing campaigns with minimal testing and resources spent. Being able to efficiently allocate their promotional budget will save time and money that can be spent elsewhere, such as more effective reward programs for customers to increase brand loyalty.  
+
